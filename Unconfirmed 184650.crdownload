@@ -1,0 +1,596 @@
+// ─── STATE MANAGEMENT ──────────────────────────────────────────
+let allProducts = [];
+let filteredProducts = [];
+let currentCategory = 'all';
+let currentPage = 1;
+const itemsPerPage = 12;
+
+let cart = JSON.parse(localStorage.getItem('shopdummy_cart')) || [];
+let promoApplied = false;
+let pageHistory = ['listing']; // Basic structural history tracking for back buttons
+
+// ─── INITIALIZATION ────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  fetchProducts();
+  setupEventListeners();
+  updateCartUI();
+});
+
+function setupEventListeners() {
+  // Populate the select filter option using existing static tabs configuration
+  const filterSelect = document.getElementById('cat-filter');
+  const tabs = document.querySelectorAll('.tab');
+  tabs.forEach(tab => {
+    const cat = tab.getAttribute('data-tab');
+    if (cat !== 'all') {
+      const option = document.createElement('option');
+      option.value = cat;
+      option.textContent = tab.textContent.replace(/[^a-zA-Z0-9\s']/g, '').trim();
+      filterSelect.appendChild(option);
+    }
+  });
+}
+
+// ─── API FETCHING ──────────────────────────────────────────────
+async function fetchProducts() {
+  try {
+    const response = await fetch('https://dummyjson.com/products?limit=194');
+    const data = await response.json();
+    allProducts = data.products;
+    filteredProducts = [...allProducts];
+    
+    renderListing();
+  } catch (error) {
+    console.error('Error fetching products:', error);
+    document.getElementById('product-grid').innerHTML = `
+      <div class="no-results">❌ Failed to load products. Please try again later.</div>
+    `;
+  }
+}
+
+// ─── NAVIGATION & ROUTING ──────────────────────────────────────
+function showPage(pageId) {
+  document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+  
+  const targetPage = document.getElementById(`page-${pageId}`);
+  if (targetPage) {
+    targetPage.classList.add('active');
+    if (pageHistory[pageHistory.length - 1] !== pageId) {
+      pageHistory.push(pageId);
+    }
+  }
+  
+  if (pageId === 'cart') {
+    renderCart();
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function goBack() {
+  if (pageHistory.length > 1) {
+    pageHistory.pop(); // Remove current page
+    const prevPage = pageHistory[pageHistory.length - 1];
+    
+    document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+    document.getElementById(`page-${prevPage}`).classList.add('active');
+    
+    if (prevPage === 'cart') renderCart();
+  } else {
+    goHome();
+  }
+}
+
+function goHome() {
+  pageHistory = ['listing'];
+  showPage('listing');
+}
+
+// ─── TASK 1: LISTING & FILTERING ──────────────────────────────
+function switchTab(catId) {
+  currentCategory = catId;
+  
+  // Update Tab active UI
+  document.querySelectorAll('.tab').forEach(tab => {
+    if (tab.getAttribute('data-tab') === catId) {
+      tab.classList.add('active');
+    } else {
+      tab.classList.remove('active');
+    }
+  });
+  
+  // Sync the dropdown select filter
+  document.getElementById('cat-filter').value = catId === 'all' ? '' : catId;
+  
+  // Handle Special Banner for Clothing Categories
+  const bannerArea = document.getElementById('clothing-banner-area');
+  const clothingCategories = ['clothing', 'mens-shirts', 'tops', 'womens-dresses', 'womens-bags', 'mens-shoes', 'womens-shoes'];
+  
+  if (clothingCategories.includes(catId)) {
+    bannerArea.innerHTML = `
+      <div class="clothing-banner">
+        <div>
+          <h2>Step Up Your Style Game!</h2>
+          <p>Explore exclusive custom apparel trends and accessories picked just for you.</p>
+        </div>
+        <div class="banner-icon">✨</div>
+      </div>
+    `;
+  } else {
+    bannerArea.innerHTML = '';
+  }
+
+  currentPage = 1;
+  filterProducts(false); // filter based on current changes
+}
+
+function filterProducts(syncSelect = true) {
+  const searchVal = document.getElementById('search-input').value.toLowerCase();
+  const selectCat = document.getElementById('cat-filter').value;
+  const sortBy = document.getElementById('sort-filter').value;
+  
+  if (syncSelect && selectCat !== currentCategory) {
+    // If user changed dropdown instead of tabs
+    currentCategory = selectCat || 'all';
+    switchTab(currentCategory);
+    return;
+  }
+
+  // Filter Logic
+  filteredProducts = allProducts.filter(prod => {
+    const matchesSearch = prod.title.toLowerCase().includes(searchVal) || 
+                          prod.brand?.toLowerCase().includes(searchVal) || 
+                          prod.description.toLowerCase().includes(searchVal);
+    
+    let matchesCategory = true;
+    if (currentCategory !== 'all') {
+      if (currentCategory === 'clothing') {
+        const clothCats = ['mens-shirts', 'tops', 'womens-dresses', 'womens-bags', 'mens-shoes', 'womens-shoes'];
+        matchesCategory = clothCats.includes(prod.category);
+      } else {
+        matchesCategory = prod.category === currentCategory;
+      }
+    }
+    
+    return matchesSearch && matchesCategory;
+  });
+
+  // Sort Logic
+  if (sortBy === 'price-asc') {
+    filteredProducts.sort((a, b) => a.price - b.price);
+  } else if (sortBy === 'price-desc') {
+    filteredProducts.sort((a, b) => b.price - a.price);
+  } else if (sortBy === 'rating-desc') {
+    filteredProducts.sort((a, b) => b.rating - a.rating);
+  } else if (sortBy === 'disc-desc') {
+    filteredProducts.sort((a, b) => b.discountPercentage - a.discountPercentage);
+  }
+
+  renderListing();
+}
+
+function renderListing() {
+  const grid = document.getElementById('product-grid');
+  const resultsInfo = document.getElementById('results-info');
+  
+  resultsInfo.textContent = `Showing ${filteredProducts.length} products`;
+  
+  if (filteredProducts.length === 0) {
+    grid.innerHTML = `<div class="no-results">🔍 No products found matching your criteria.</div>`;
+    document.getElementById('pagination').innerHTML = '';
+    return;
+  }
+
+  // Pagination bounds computation
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const endIndex = startIndex + itemsPerPage;
+  const paginatedItems = filteredProducts.slice(startIndex, endIndex);
+
+  grid.innerHTML = paginatedItems.map(prod => {
+    const isAdded = cart.some(item => item.id === prod.id);
+    const convertedPrice = Math.round(prod.price * 83); // Simple USD to INR conversion rate approx.
+    const originalPrice = Math.round(convertedPrice / (1 - prod.discountPercentage / 100));
+
+    return `
+      <div class="card" onclick="viewProduct(${prod.id}, event)">
+        <div class="card-img-wrap">
+          <img src="${prod.thumbnail}" alt="${prod.title}" class="card-img" loading="lazy" />
+          ${prod.discountPercentage > 0 ? `<div class="card-discount-badge">-${Math.round(prod.discountPercentage)}%</div>` : ''}
+        </div>
+        <div class="card-body">
+          <div class="card-cat" style="color: var(--purple)">${prod.category}</div>
+          <div class="card-title" title="${prod.title}">${prod.title}</div>
+          <div class="card-foot">
+            <div class="price-block">
+              <div class="card-price">₹${convertedPrice.toLocaleString('en-IN')}</div>
+              <div class="card-orig">₹${originalPrice.toLocaleString('en-IN')}</div>
+            </div>
+            <div class="card-right">
+              <div class="stars-sm">⭐ ${prod.rating.toFixed(1)}</div>
+              <button class="add-btn ${isAdded ? 'added' : ''}" 
+                      onclick="toggleCartFromGrid(${prod.id}, event)" 
+                      title="${isAdded ? 'Remove from cart' : 'Add to cart'}">
+                ${isAdded ? '✓' : '+'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  renderPagination();
+}
+
+function renderPagination() {
+  const totalPages = Math.ceil(filteredProducts.length / itemsPerPage);
+  const container = document.getElementById('pagination');
+  
+  if (totalPages <= 1) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = `<button class="pg-btn" ${currentPage === 1 ? 'disabled' : ''} onclick="changePage(${currentPage - 1})">← Prev</button>`;
+  
+  for (let i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || (i >= currentPage - 1 && i <= currentPage + 1)) {
+      html += `<button class="pg-btn ${currentPage === i ? 'active' : ''}" onclick="changePage(${i})">${i}</button>`;
+    } else if (i === currentPage - 2 || i === currentPage + 2) {
+      html += `<span class="pg-dots">...</span>`;
+    }
+  }
+
+  html += `<button class="pg-btn" ${currentPage === totalPages ? 'disabled' : ''} onclick="changePage(${currentPage + 1})">Next →</button>`;
+  container.innerHTML = html;
+}
+
+function changePage(page) {
+  currentPage = page;
+  renderListing();
+  window.scrollTo({ top: document.getElementById('tabs-bar').offsetTop - 70, behavior: 'smooth' });
+}
+
+// ─── TASK 2: PRODUCT DETAIL PAGE ──────────────────────────────
+async function viewProduct(id, event) {
+  // Prevent navigating to detail page if user clicked add-to-cart button directly
+  if (event && event.target.closest('.add-btn')) return;
+
+  const detailArea = document.getElementById('prod-detail');
+  const reviewsArea = document.getElementById('prod-reviews');
+  
+  detailArea.innerHTML = `<div class="loading-state"><div class="spinner"></div><p>Loading product details...</p></div>`;
+  reviewsArea.innerHTML = '';
+  showPage('product');
+
+  try {
+    const res = await fetch(`https://dummyjson.com/products/${id}`);
+    const prod = await res.json();
+    
+    const convertedPrice = Math.round(prod.price * 83);
+    const originalPrice = Math.round(convertedPrice / (1 - prod.discountPercentage / 100));
+    const stockClass = prod.stock > 10 ? 'sk-ok' : (prod.stock > 0 ? 'sk-low' : 'sk-out');
+    const stockText = prod.stock > 10 ? 'In Stock' : (prod.stock > 0 ? `Low Stock (${prod.stock} left)` : 'Out of Stock');
+    
+    const cartItem = cart.find(item => item.id === prod.id);
+    const quantity = cartItem ? cartItem.quantity : 1;
+
+    // Render details
+    detailArea.innerHTML = `
+      <div class="prod-imgs">
+        <img src="${prod.thumbnail}" alt="${prod.title}" class="main-img" id="product-main-image"/>
+        <div class="thumb-row">
+          ${(prod.images || [prod.thumbnail]).map((img, idx) => `
+            <img src="${img}" class="thumb ${idx === 0 ? 'sel' : ''}" onclick="changeDetailImage(this, '${img}')" />
+          `).join('')}
+        </div>
+      </div>
+      <div class="prod-info">
+        <div>
+          <span class="prod-cat-line">🏷️ ${prod.category}</span>
+        </div>
+        <h1 class="prod-title">${prod.title}</h1>
+        <div class="prod-rating">
+          <div class="star-row">${'⭐'.repeat(Math.round(prod.rating))}</div>
+          <span>(${prod.rating.toFixed(1)} rating) • Brand: ${prod.brand || 'Generic'}</span>
+        </div>
+        
+        <div class="price-row">
+          <span class="prod-price">₹${convertedPrice.toLocaleString('en-IN')}</span>
+          <span class="prod-orig">₹${originalPrice.toLocaleString('en-IN')}</span>
+          <span class="prod-disc">${Math.round(prod.discountPercentage)}% OFF</span>
+        </div>
+
+        <p class="prod-desc">${prod.description}</p>
+
+        <div class="meta-grid">
+          <div class="meta-item"><div class="meta-label">Availability</div><div class="meta-val ${stockClass}">${stockText}</div></div>
+          <div class="meta-item"><div class="meta-label">Warranty</div><div class="meta-val">${prod.warrantyInformation || '1 Year Warranty'}</div></div>
+          <div class="meta-item"><div class="meta-label">Shipping Info</div><div class="meta-val">${prod.shippingInformation || 'Free Delivery'}</div></div>
+          <div class="meta-item"><div class="meta-label">Return Policy</div><div class="meta-val">${prod.returnPolicy || '30-Day Returns'}</div></div>
+        </div>
+
+        <div class="qty-row">
+          <div class="qty-ctrl">
+            <button class="qty-btn" onclick="adjustDetailPageQty(-1)">-</button>
+            <div class="qty-val" id="detail-qty">${quantity}</div>
+            <button class="qty-btn" onclick="adjustDetailPageQty(1)">+</button>
+          </div>
+          <button class="add-cart-btn" id="detail-cart-btn" ${prod.stock === 0 ? 'disabled' : ''} onclick="addFromDetailPage(${prod.id}, ${convertedPrice}, '${prod.title.replace(/'/g, "\\'")}', '${prod.thumbnail}', '${prod.category}')">
+            🛒 ${cartItem ? 'Update Cart Quantity' : 'Add to Cart'}
+          </button>
+        </div>
+        
+        <div class="tag-row">
+          ${(prod.tags || []).map(tag => `<span class="prod-tag">#${tag}</span>`).join('')}
+        </div>
+      </div>
+    `;
+
+    // Render custom reviews array provided by DummyJSON
+    if (prod.reviews && prod.reviews.length > 0) {
+      reviewsArea.innerHTML = `
+        <h3>💬 Customer Reviews (${prod.reviews.length})</h3>
+        ${prod.reviews.map(rev => `
+          <div class="rev-card">
+            <div class="rev-top">
+              <span class="rev-name">${rev.reviewerName} <span class="rev-stars">${'★'.repeat(rev.rating)}</span></span>
+              <span class="rev-date">${new Date(rev.date).toLocaleDateString()}</span>
+            </div>
+            <p class="rev-comment">${rev.comment}</p>
+          </div>
+        `).join('')}
+      `;
+    }
+
+  } catch (error) {
+    console.error('Error rendering detail view:', error);
+    detailArea.innerHTML = `<div class="no-results">❌ Error reading structural components for this product.</div>`;
+  }
+}
+
+function changeDetailImage(element, src) {
+  document.getElementById('product-main-image').src = src;
+  document.querySelectorAll('.thumb').forEach(t => t.classList.remove('sel'));
+  element.classList.add('sel');
+}
+
+function adjustDetailPageQty(amount) {
+  const qtyEl = document.getElementById('detail-qty');
+  let currentVal = parseInt(qtyEl.textContent) || 1;
+  currentVal += amount;
+  if (currentVal < 1) currentVal = 1;
+  qtyEl.textContent = currentVal;
+}
+
+function addFromDetailPage(id, price, title, thumbnail, category) {
+  const targetQty = parseInt(document.getElementById('detail-qty').textContent) || 1;
+  const existingIndex = cart.findIndex(item => item.id === id);
+
+  if (existingIndex > -1) {
+    cart[existingIndex].quantity = targetQty;
+    showToast(`Updated "${title}" quantity to ${targetQty}!`);
+  } else {
+    cart.push({ id, price, title, thumbnail, category, quantity: targetQty });
+    showToast(`Added ${targetQty} item(s) of "${title}" to your cart!`);
+  }
+  
+  saveCart();
+  updateCartUI();
+  document.getElementById('detail-cart-btn').textContent = '🛒 Update Cart Quantity';
+}
+
+// ─── TASK 3: CART COMPUTATIONS ────────────────────────────────
+function toggleCartFromGrid(id, event) {
+  if (event) event.stopPropagation();
+  const prod = allProducts.find(p => p.id === id);
+  if (!prod) return;
+
+  const existingIndex = cart.findIndex(item => item.id === id);
+  if (existingIndex > -1) {
+    showToast(`Removed "${cart[existingIndex].title}" from cart.`);
+    cart.splice(existingIndex, 1);
+  } else {
+    const localConvertedPrice = Math.round(prod.price * 83);
+    cart.push({
+      id: prod.id,
+      title: prod.title,
+      price: localConvertedPrice,
+      thumbnail: prod.thumbnail,
+      category: prod.category,
+      quantity: 1
+    });
+    showToast(`"${prod.title}" added to cart!`);
+  }
+  
+  saveCart();
+  updateCartUI();
+  renderListing(); // re-sync add button visual classes
+}
+
+function updateCartUI() {
+  const totalItems = cart.reduce((acc, current) => acc + current.quantity, 0);
+  const badge = document.getElementById('cart-badge');
+  
+  if (totalItems > 0) {
+    badge.textContent = totalItems;
+    badge.style.display = 'flex';
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+function renderCart() {
+  const cartItemsContainer = document.getElementById('cart-items');
+  const summaryContainer = document.getElementById('sum-items');
+  const checkoutBtn = document.getElementById('checkout-btn');
+  const countLabel = document.getElementById('cart-count-lbl');
+
+  const totalDistinctItems = cart.length;
+  countLabel.textContent = totalDistinctItems === 1 ? `(1 item)` : `(${totalDistinctItems} items)`;
+
+  if (cart.length === 0) {
+    cartItemsContainer.innerHTML = `
+      <div class="empty-cart">
+        <span class="empty-icon">🛒</span>
+        <p>Your cart feels dangerously light!</p>
+        <button class="shop-now-btn" onclick="goHome()">Shop Now</button>
+      </div>
+    `;
+    summaryContainer.innerHTML = '';
+    calculateBill(0);
+    checkoutBtn.disabled = true;
+    return;
+  }
+
+  checkoutBtn.disabled = false;
+
+  // Render items row list
+  cartItemsContainer.innerHTML = cart.map(item => {
+    return `
+      <div class="ci">
+        <img src="${item.thumbnail}" alt="${item.title}" class="ci-img" onclick="viewProduct(${item.id})" />
+        <div class="ci-body">
+          <div class="ci-title" onclick="viewProduct(${item.id})">${item.title}</div>
+          <div class="ci-cat">${item.category}</div>
+          <div class="ci-foot">
+            <div class="cqc">
+              <button class="cqb" onclick="adjustCartQty(${item.id}, -1)">-</button>
+              <div class="cqv">${item.quantity}</div>
+              <button class="cqb" onclick="adjustCartQty(${item.id}, 1)">+</button>
+            </div>
+            <div class="ci-price">
+              ₹${(item.price * item.quantity).toLocaleString('en-IN')}
+              <span style="font-size:11px; font-weight:normal; color:var(--text-sub)"> (₹${item.price}/ea)</span>
+            </div>
+            <button class="ci-remove" onclick="removeCartItem(${item.id})" title="Remove item">🗑️</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Render sidebar mini structural tracking itemization list
+  summaryContainer.innerHTML = cart.map(item => `
+    <div class="sum-item">
+      <span class="sim-name">${item.title} (x${item.quantity})</span>
+      <span class="sim-price">₹${(item.price * item.quantity).toLocaleString('en-IN')}</span>
+    </div>
+  `).join('');
+
+  // Re-calculate math based calculations logic
+  const subtotal = cart.reduce((acc, curr) => acc + (curr.price * curr.quantity), 0);
+  calculateBill(subtotal);
+}
+
+function adjustCartQty(id, amount) {
+  const item = cart.find(i => i.id === id);
+  if (!item) return;
+
+  item.quantity += amount;
+  if (item.quantity <= 0) {
+    removeCartItem(id);
+    return;
+  }
+  
+  saveCart();
+  updateCartUI();
+  renderCart();
+}
+
+function removeCartItem(id) {
+  cart = cart.filter(item => item.id !== id);
+  saveCart();
+  updateCartUI();
+  renderCart();
+}
+
+function clearCart() {
+  if (cart.length === 0) return;
+  if (confirm('Are you sure you want to clear your cart?')) {
+    cart = [];
+    promoApplied = false;
+    document.getElementById('promo-in').value = '';
+    saveCart();
+    updateCartUI();
+    renderCart();
+    showToast('Cart cleared completely.');
+  }
+}
+
+function calculateBill(subtotal) {
+  let savings = cart.reduce((acc, item) => {
+    // Generate original savings calculation context
+    const originalProd = allProducts.find(p => p.id === item.id);
+    if (originalProd) {
+      const regularCalculatedPrice = Math.round(item.price / (1 - originalProd.discountPercentage / 100));
+      return acc + ((regularCalculatedPrice - item.price) * item.quantity);
+    }
+    return acc;
+  }, 0);
+
+  if (promoApplied) {
+    const promoDiscount = Math.round(subtotal * 0.10); // 10% structural standard discount code match
+    subtotal -= promoDiscount;
+    savings += promoDiscount;
+  }
+
+  const gstRate = 0.18;
+  const gstCalculated = Math.round(subtotal * gstRate);
+  const totalBill = subtotal + gstCalculated;
+
+  // UI bindings assignment updates standard text mapping configuration updates
+  document.getElementById('s-sub').textContent = `₹${(subtotal + (promoApplied ? Math.round(subtotal/0.9 * 0.1) : 0)).toLocaleString('en-IN')}`;
+  document.getElementById('s-tax').textContent = `₹${gstCalculated.toLocaleString('en-IN')}`;
+  document.getElementById('s-total').textContent = `₹${(subtotal === 0 ? 0 : totalBill).toLocaleString('en-IN')}`;
+  document.getElementById('s-save').textContent = `₹${Math.round(savings).toLocaleString('en-IN')}`;
+}
+
+function applyPromo() {
+  const inputCode = document.getElementById('promo-in').value.trim().toUpperCase();
+  if (cart.length === 0) {
+    showToast('Add items before applying promo code!', 'error');
+    return;
+  }
+  if (promoApplied) {
+    showToast('Promo code is already applied!');
+    return;
+  }
+  
+  if (inputCode === 'SAVE10') {
+    promoApplied = true;
+    renderCart();
+    showToast('🎉 Promo code SAVE10 applied! 10% discount added.');
+  } else {
+    showToast('❌ Invalid Promo Code. Try SAVE10', 'error');
+  }
+}
+
+function checkout() {
+  if (cart.length === 0) return;
+  alert('🚀 Order placed successfully! Thank you for shopping with ShopDummy.');
+  cart = [];
+  promoApplied = false;
+  document.getElementById('promo-in').value = '';
+  saveCart();
+  updateCartUI();
+  goHome();
+}
+
+function saveCart() {
+  localStorage.setItem('shopdummy_cart', JSON.stringify(cart));
+}
+
+// ─── UTILITIES ─────────────────────────────────────────────────
+function showToast(message) {
+  const container = document.getElementById('toasts');
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.innerHTML = `<span>🔔</span> <span>${message}</span>`;
+  
+  container.appendChild(toast);
+  
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    setTimeout(() => toast.remove(), 200);
+  }, 3000);
+}

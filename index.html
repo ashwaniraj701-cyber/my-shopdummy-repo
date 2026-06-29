@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ShopDummy — India's Colorful Store</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+</head>
+<body>
+
+<!-- ── NAV ───────────────────────────────────────────────── -->
+<nav class="nav">
+  <div class="nav-brand" onclick="goHome()">
+    <span class="brand-icon">🛍️</span>
+    <span class="brand-text">ShopDummy</span>
+  </div>
+  <div class="nav-actions">
+    <button class="cart-btn" onclick="showPage('cart')">
+      <span>🛒</span> Cart
+      <span class="cart-badge" id="cart-badge" style="display:none">0</span>
+    </button>
+  </div>
+</nav>
+
+<!-- ── APP ───────────────────────────────────────────────── -->
+<div id="app">
+
+  <!-- LISTING PAGE -->
+  <div class="page active" id="page-listing">
+    <!-- Hero Banner -->
+    <div class="hero-banner">
+      <div class="hero-text">
+        <h1>Discover Amazing Products</h1>
+        <p>Shop the best deals across all categories — fashion, electronics, beauty & more!</p>
+      </div>
+      <div class="hero-emoji">🎉</div>
+    </div>
+
+    <!-- Category Tabs -->
+    <div class="tabs-bar" id="tabs-bar">
+      <div class="tab active" data-tab="all"      onclick="switchTab('all')">✨ All</div>
+      <div class="tab" data-tab="clothing"         onclick="switchTab('clothing')">👗 Clothing</div>
+      <div class="tab" data-tab="mens-shirts"      onclick="switchTab('mens-shirts')">👔 Men's Shirts</div>
+      <div class="tab" data-tab="tops"             onclick="switchTab('tops')">🎽 Tops</div>
+      <div class="tab" data-tab="womens-dresses"   onclick="switchTab('womens-dresses')">👘 Dresses</div>
+      <div class="tab" data-tab="womens-bags"      onclick="switchTab('womens-bags')">👜 Bags</div>
+      <div class="tab" data-tab="sunglasses"       onclick="switchTab('sunglasses')">🕶️ Sunglasses</div>
+      <div class="tab" data-tab="mens-shoes"       onclick="switchTab('mens-shoes')">👟 Men's Shoes</div>
+      <div class="tab" data-tab="womens-shoes"     onclick="switchTab('womens-shoes')">👠 Women's Shoes</div>
+      <div class="tab" data-tab="beauty"           onclick="switchTab('beauty')">💄 Beauty</div>
+      <div class="tab" data-tab="smartphones"      onclick="switchTab('smartphones')">📱 Phones</div>
+      <div class="tab" data-tab="laptops"          onclick="switchTab('laptops')">💻 Laptops</div>
+      <div class="tab" data-tab="groceries"        onclick="switchTab('groceries')">🛒 Groceries</div>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="listing-toolbar">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input class="search-box" type="search" placeholder="Search products, brands…" id="search-input" oninput="filterProducts()"/>
+      </div>
+      <select class="fsel" id="cat-filter" onchange="filterProducts()">
+        <option value="">All categories</option>
+      </select>
+      <select class="fsel" id="sort-filter" onchange="filterProducts()">
+        <option value="">Sort: Default</option>
+        <option value="price-asc">Price: Low → High</option>
+        <option value="price-desc">Price: High → Low</option>
+        <option value="rating-desc">Top Rated</option>
+        <option value="disc-desc">Best Discount</option>
+      </select>
+      <span class="results-info" id="results-info"></span>
+    </div>
+
+    <!-- Clothing Banner -->
+    <div id="clothing-banner-area"></div>
+
+    <!-- Grid -->
+    <div class="grid" id="product-grid">
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <p>Loading products…</p>
+      </div>
+    </div>
+
+    <!-- Pagination -->
+    <div class="pagination" id="pagination"></div>
+  </div>
+
+  <!-- PRODUCT PAGE -->
+  <div class="page" id="page-product">
+    <button class="back-btn" onclick="goBack()">← Back</button>
+    <div class="prod-layout" id="prod-detail"></div>
+    <div class="reviews-section" id="prod-reviews"></div>
+  </div>
+
+  <!-- CART PAGE -->
+  <div class="page" id="page-cart">
+    <button class="back-btn" onclick="goBack()">← Continue Shopping</button>
+    <div class="cart-wrap">
+      <div class="cart-left">
+        <div class="cart-head">
+          <h2>🛒 Your Cart <span id="cart-count-lbl" class="count-lbl"></span></h2>
+          <button class="clear-btn" onclick="clearCart()">🗑️ Clear All</button>
+        </div>
+        <div id="cart-items"></div>
+      </div>
+      <div class="sum-card">
+        <h3>📋 Order Summary</h3>
+        <div id="sum-items"></div>
+        <hr class="sum-div"/>
+        <div class="sum-row"><span>Subtotal</span><span id="s-sub">₹0</span></div>
+        <div class="sum-row"><span>Shipping</span><span id="s-ship" class="free-ship">Free</span></div>
+        <div class="sum-row"><span>GST (18%)</span><span id="s-tax">₹0</span></div>
+        <hr class="sum-div"/>
+        <div class="sum-total"><span>Total</span><span id="s-total">₹0</span></div>
+        <div class="sum-save">🎉 You save: <span id="s-save">₹0</span></div>
+        <button class="checkout-btn" id="checkout-btn" disabled onclick="checkout()">
+          💳 Proceed to Checkout
+        </button>
+        <div class="promo-row">
+          <input class="promo-input" type="text" placeholder="Enter promo code" id="promo-in"/>
+          <button class="promo-apply" onclick="applyPromo()">Apply</button>
+        </div>
+        <p class="promo-hint">Try: <strong>SAVE10</strong></p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>
